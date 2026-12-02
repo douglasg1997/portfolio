@@ -1,5 +1,5 @@
 # ==============================================================================
-# Mapa de Vulneráveis em Alagamento | gerador da DEMONSTRAÇÃO (dados 100% fictícios)
+# Mapeamento de Vulneráveis | gerador da DEMONSTRAÇÃO (dados 100% fictícios)
 # ------------------------------------------------------------------------------
 # Este script NÃO lê nenhum banco de dados, arquivo de pacientes ou serviço externo.
 # Tudo o que aparece no mapa é sorteado aqui: a geografia (uma "cidade" inventada em

@@ -1,4 +1,4 @@
-# Mapa de Vulneráveis em Alagamento
+# Mapeamento de Vulneráveis
 
 Mapa interativo para apoiar a ação em eventos de alagamento: mostra onde moram pessoas que dependem de cuidado em casa (acamadas, com oxigênio, CPAP, diálise, traqueostomia, idosos com dificuldade de locomoção) e quais delas estão dentro de uma área suscetível a inundação.
 
