@@ -1,13 +1,14 @@
 # ==============================================================================
 # Mapeamento de Vulneráveis | gerador da DEMONSTRAÇÃO (dados 100% fictícios)
 # ------------------------------------------------------------------------------
-# Este script NÃO lê nenhum banco de dados, arquivo de pacientes ou serviço externo.
-# Tudo o que aparece no mapa é sorteado aqui: a geografia (uma "cidade" inventada em
-# grade), as áreas, as vias, a mancha de inundação, as pessoas, os nomes e os endereços.
+# Este script NÃO lê nenhum banco de dados nem arquivo de pacientes. Tudo o que aparece
+# sobre o mapa é sorteado aqui: as áreas (uma grade inventada, recortada num oval), a mancha
+# de inundação, as pessoas, os nomes e os endereços. SÓ o mapa de fundo (OpenStreetMap,
+# Curitiba) é real; nada que está sobre ele corresponde a pessoas, áreas ou estudos reais.
 # A semente fixa (set.seed) faz o resultado sair igual a cada execução.
 #
 # Uso (na pasta do projeto):  Rscript fonte/gerar_demo.R
-# Saída: index.html (arquivo único; abre direto no navegador, sem internet)
+# Saída: index.html (arquivo único; o mapa de ruas do OpenStreetMap precisa de internet)
 # Pacote necessário: jsonlite
 # ==============================================================================
 suppressPackageStartupMessages(library(jsonlite))
@@ -23,30 +24,26 @@ N_VIVOS <- 1500L      # pessoas sorteadas para a visão principal
 N_OBITOS <- 450L      # pessoas sorteadas para a visão de óbitos
 N_SEM_PONTO <- 45L    # pessoas sem posição (aparecem só nos totais "fora do mapa")
 
-# ---------------- geografia inventada: grade 6 x 4 de áreas, 3 x 2 distritos ----------------
-LON0 <- -45.00; LAT0 <- -20.00; DX <- 0.030; DY <- 0.034     # cada área tem ~3 km x ~3 km
-NX <- 6L; NY <- 4L
-jit <- function(i, j) {   # vértices vizinhos compartilhados: as áreas ficam coladas, sem buracos
-  fx <- if (i %in% c(0L, NX)) 0 else runif(1, -.28, .28) * DX
-  fy <- if (j %in% c(0L, NY)) 0 else runif(1, -.28, .28) * DY
-  c(LON0 + i * DX + fx, LAT0 + j * DY + fy)
-}
-V <- array(0, c(NX + 1L, NY + 1L, 2L))
+# ---------------- geografia simulada sobre o mapa de Curitiba ----------------
+# As áreas são uma grade 6 x 8 inventada, recortada num oval sobre a cidade. Não seguem nenhum recorte real
+# (bairros, regionais, áreas de serviços). A mancha de inundação é uma faixa senoidal que não segue nenhum rio real.
+CLON <- -49.2733; CLAT <- -25.4284        # centro do oval
+SA <- 0.078; SB <- 0.105                  # semi-eixos em graus (~7,8 km por ~11,7 km)
+NX <- 6L; NY <- 8L
+LON0 <- CLON - SA; LAT0 <- CLAT - SB; DX <- 2 * SA / NX; DY <- 2 * SB / NY
+jit <- function(i, j) c(LON0 + i * DX + runif(1, -.28, .28) * DX, LAT0 + j * DY + runif(1, -.28, .28) * DY)
+V <- array(0, c(NX + 1L, NY + 1L, 2L))   # vértices vizinhos compartilhados: as áreas ficam coladas, sem buracos
 for (i in 0:NX) for (j in 0:NY) V[i + 1L, j + 1L, ] <- jit(i, j)
 
-BAIRROS <- c("Jardim das Acácias", "Vila Esperança", "Parque dos Ipês", "Bairro Alto Verde", "Vila Primavera", "Jardim Aurora",
-  "Recanto das Palmeiras", "Vila Santa Luzia", "Parque Industrial Leste", "Jardim Botânico Sul", "Vila Nova Aliança", "Residencial Horizonte",
-  "Jardim Vitória", "Vila Rio Claro", "Parque das Águas", "Bairro Campo Belo", "Vila Harmonia", "Jardim Planalto",
-  "Residencial Bosque", "Vila Cruzeiro", "Parque Saturno", "Jardim Mirante", "Vila Boa Vista", "Recanto Sereno")
-DISTRITOS <- c("Distrito Noroeste", "Distrito Norte", "Distrito Nordeste", "Distrito Sudoeste", "Distrito Sul", "Distrito Sudeste")
-
+DISTRITOS <- c("Distrito Sudoeste", "Distrito Sudeste", "Distrito Oeste", "Distrito Leste", "Distrito Noroeste", "Distrito Nordeste")
 areas <- list(); k <- 0L
 for (j in 0:(NY - 1L)) for (i in 0:(NX - 1L)) {
-  k <- k + 1L
   anel <- rbind(V[i + 1L, j + 1L, ], V[i + 2L, j + 1L, ], V[i + 2L, j + 2L, ], V[i + 1L, j + 2L, ], V[i + 1L, j + 1L, ])
-  d <- (i %/% 2L) + 3L * (j %/% 2L) + 1L
-  areas[[k]] <- list(nome = sprintf("Área %02d - %s", k, BAIRROS[k]), distrito = DISTRITOS[d], anel = anel,
-                     bairro = BAIRROS[k], cx = mean(anel[1:4, 1]), cy = mean(anel[1:4, 2]))
+  cx <- mean(anel[1:4, 1]); cy <- mean(anel[1:4, 2])
+  if (((cx - CLON) / SA)^2 + ((cy - CLAT) / SB)^2 > 1) next   # só as células de dentro do oval
+  k <- k + 1L
+  areas[[k]] <- list(nome = sprintf("Área %02d", k), distrito = DISTRITOS[(i %/% 3L) + 2L * (j %/% 3L) + 1L], anel = anel,
+                     bairro = sprintf("Setor %02d", k), unidade = sprintf("Unidade de saúde simulada %02d", k), cx = cx, cy = cy)
 }
 
 dentro <- function(x, y, anel) {   # ponto dentro do polígono (traçado de raio)
@@ -63,24 +60,13 @@ ponto_na_area <- function(ar) {
   repeat { x <- runif(1, xs[1], xs[2]); y <- runif(1, ys[1], ys[2]); if (dentro(x, y, ar$anel)) return(c(x, y)) }
 }
 
-# vias fictícias: as bordas da grade, duas avenidas diagonais e uma circular
-linha <- function(m) list(type = "Feature", properties = setNames(list(), character(0)), geometry = list(type = "LineString", coordinates = m))
-vias <- list()
-for (j in 0:NY) vias[[length(vias) + 1L]] <- linha(V[, j + 1L, ])
-for (i in 0:NX) vias[[length(vias) + 1L]] <- linha(V[i + 1L, , ])
-t <- seq(0, 1, length.out = 40)
-vias[[length(vias) + 1L]] <- linha(cbind(LON0 + t * NX * DX, LAT0 + t * NY * DY + sin(t * 9) * .006))
-vias[[length(vias) + 1L]] <- linha(cbind(LON0 + t * NX * DX, LAT0 + (1 - t) * NY * DY + cos(t * 7) * .006))
-ang <- seq(0, 2 * pi, length.out = 90)
-vias[[length(vias) + 1L]] <- linha(cbind(LON0 + NX * DX / 2 + cos(ang) * NX * DX * .27, LAT0 + NY * DY / 2 + sin(ang) * NY * DY * .30))
-
-# mancha de inundação fictícia: um "rio" sinuoso de oeste a leste e uma baixada ao nordeste
-W <- NX * DX; H <- NY * DY; xs <- seq(LON0, LON0 + W, length.out = 80)
-eixo <- LAT0 + H * (.40 + .10 * sin(2 * pi * (xs - LON0) / W * 1.6))
-meia <- .0075 + .0045 * sin(2 * pi * (xs - LON0) / W * 3.1 + 1)
+# mancha de inundação simulada: uma faixa sinuosa de oeste a leste e uma baixada ao nordeste
+W <- 2 * SA; H <- 2 * SB; xs <- seq(LON0, LON0 + W, length.out = 80)
+eixo <- LAT0 + H * (.40 + .08 * sin(2 * pi * (xs - LON0) / W * 1.6))
+meia <- .0050 + .0030 * sin(2 * pi * (xs - LON0) / W * 3.1 + 1)
 rio <- rbind(cbind(xs, eixo + meia), cbind(rev(xs), rev(eixo - meia))); rio <- rbind(rio, rio[1, ])
 ang2 <- seq(0, 2 * pi, length.out = 40)
-baixada <- cbind(LON0 + W * .82 + cos(ang2) * W * .07 * (1 + .25 * sin(3 * ang2)), LAT0 + H * .80 + sin(ang2) * H * .09 * (1 + .25 * cos(2 * ang2)))
+baixada <- cbind(LON0 + W * .74 + cos(ang2) * W * .06 * (1 + .25 * sin(3 * ang2)), LAT0 + H * .76 + sin(ang2) * H * .06 * (1 + .25 * cos(2 * ang2)))
 manchas <- list(rio, baixada)
 na_mancha <- function(x, y) any(vapply(manchas, function(m) dentro(x, y, m), TRUE))
 
@@ -137,7 +123,7 @@ fazer_pessoa <- function(idx, obito, com_ponto) {
   d_obito <- if (obito) data_ficticia(1, 900) else NA_character_
   list(sprintf("F%05d", idx), k, if (obito) 0L else bits, as.integer(idade),
        if (!obito && com_ponto && runif(1) > .08) data_ficticia(1, 700) else NA_character_,
-       paste("Unidade de saúde", ar$bairro), ar$nome, if (com_ponto) round(y, 6) else NA_real_, if (com_ponto) round(x, 6) else NA_real_,
+       ar$unidade, ar$nome, if (com_ponto) round(y, 6) else NA_real_, if (com_ponto) round(x, 6) else NA_real_,
        if (com_ponto) 0L else NA_integer_,
        if (com_ponto) NA_character_ else sample(c("Sem coordenada", "Fora da área de cobertura"), 1, prob = c(.6, .4)),
        as.integer(!obito && runif(1) < .02), cid,
@@ -160,7 +146,7 @@ trocar <- function(chave, valor) { partes <- strsplit(html, chave, fixed = TRUE)
 trocar("/*LEAFLET_CSS*/", ler(file.path(LEAFLET, "leaflet.css")))
 trocar("/*LEAFLET_JS*/", ler(file.path(LEAFLET, "leaflet.js")))
 trocar("__AREAS__", json(geo(feat_area)))
-trocar("__VIAS__", json(geo(vias)))
+trocar("__VIAS__", json(geo(list())))   # sem vias: o OpenStreetMap já mostra as ruas
 trocar("__MANCHA__", json(geo(feat_mancha)))
 trocar("__PONTOS__", json(linhas))
 trocar("__INFO__", json(list(gerado = format(Sys.Date(), "%d/%m/%Y"))))

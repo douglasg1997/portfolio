@@ -197,7 +197,8 @@ svg.pp-i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.700;s
 </head>
 <body>
 <header><h1><svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500c3 4 6 7.200 6 10.500a6 6 0 0 1-12 0c0-3.300 3-6.500 6-10.500z M9.500 14.500a2.500 2.500 0 0 0 2.500 2.500"/></svg>Mapeamento de Vulneráveis</h1><span id="atual"></span><button type="button" id="chip" class="so-celular" aria-label="Total de pessoas; abre a lista de áreas">0 pessoas</button></header>
-<div class="aviso" role="note"><strong>Dados fictícios:</strong> nenhuma pessoa real.<span class="resto"> Nomes, endereços, áreas, vias e a mancha de inundação foram gerados por um script, só para demonstrar o funcionamento do mapa. Não representam nenhum lugar, pessoa ou base de dados.</span> <button type="button" class="mais so-celular" aria-expanded="false">Ler mais</button></div>
+<div class="aviso" role="note"><strong>Dados fictícios:</strong> nenhuma pessoa real.<span class="resto"> Nomes, endereços, áreas e a mancha de inundação foram gerados por um script e não correspondem a lugares reais. Só o mapa de fundo (OpenStreetMap, Curitiba) é real.</span> <button type="button" class="mais so-celular" aria-expanded="false">Ler mais</button></div>
+<div class="aviso" id="sem-ruas" role="status" hidden>Arquivo aberto direto: o mapa de ruas (OpenStreetMap) não carrega assim. Abra pelo endereço online ou por um servidor local.</div>
 <div id="filtro-ativo" class="so-celular" hidden><span></span><button type="button">Limpar</button></div>
 <main>
 <aside id="lista-areas">
@@ -440,26 +441,30 @@ $("f-causa").add(new Option("Todas", ""));
 CAUSA.forEach((c, i) => $("f-causa").add(new Option(c[1], i)));
 
 const mapa = L.map("mapa", {preferCanvas: true, zoomSnap: .25});
-// Demonstração: sem mapa de fundo e sem nenhum pedido à internet. Vias, áreas e mancha de inundação são fictícias.
+// Mapa de fundo: OpenStreetMap (real). Tudo o que fica sobre ele (áreas, mancha, pessoas) é simulado.
+// O pedido de imagem leva só o quadro do mapa visto, nunca os dados das pessoas.
+const ruas = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19,
+  referrerPolicy: "strict-origin-when-cross-origin", attribution: "&copy; colaboradores do OpenStreetMap"});
 const semFundo = L.layerGroup();
-let comFundo = false;
-mapa.createPane("vias").style.zIndex = 350;
-mapa.getPane("vias").style.pointerEvents = "none";
-const vias = L.geoJSON(VIAS, {pane: "vias", interactive: false, renderer: L.svg({pane: "vias"}),
-  style: {color: "#8a7a55", weight: 1.6, opacity: 1}});
-vias.addTo(mapa);
+// Aberto direto do arquivo, o OpenStreetMap recusa os pedidos (403): o mapa de ruas só aparece pelo endereço online ou por um servidor local.
+const direto = location.protocol === "file:";
+let comFundo = !direto;
+(direto ? semFundo : ruas).addTo(mapa);
 mapa.createPane("mancha").style.zIndex = 390;   // acima do fundo, abaixo dos ícones
 mapa.getPane("mancha").style.pointerEvents = "none";
 const inundacao = L.geoJSON(MANCHA, {pane: "mancha", interactive: false, renderer: L.svg({pane: "mancha"}),
   style: {color: "#00607f", weight: 1, fillColor: "#00a8e8", fillOpacity: .45},
-  attribution: "Inundação fictícia"}).addTo(mapa);L.control.layers(null, {"Inundação (fictícia)": inundacao, "Vias principais (fictícias)": vias}, {collapsed: innerWidth < 760}).addTo(mapa);
+  attribution: "Inundação fictícia"}).addTo(mapa);
+L.control.layers(direto ? {"Sem mapa de fundo": semFundo} : {"Ruas (OpenStreetMap)": ruas, "Sem mapa de fundo": semFundo},
+  {"Inundação (fictícia)": inundacao}, {collapsed: innerWidth < 760}).addTo(mapa);
 // Filtros: quadro à direita, logo abaixo do quadro de camadas. Legenda de cores: canto inferior esquerdo (não cobre os filtros).
 const caixa = (pos, id) => { const c = L.control({position: pos}); c.onAdd = () => {
   const d = $(id); L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d); return d; }; return c.addTo(mapa); };
 caixa("topright", "painel-filtros");
 caixa("bottomleft", "painel-legenda");
 L.control.scale({imperial: false}).addTo(mapa);
-mapa.attributionControl.addAttribution("Dados fictícios gerados para demonstração");
+if (direto) $("sem-ruas").hidden = false;
+mapa.attributionControl.addAttribution("Pessoas, áreas e inundação: dados fictícios");
 const estilo = {color: "#7f93b5", weight: 1, fillColor: "#fff", fillOpacity: .75};
 const camadas = {};
 const base = L.geoJSON(AREAS, {style: estilo, onEachFeature: (f, c) => {
@@ -715,6 +720,9 @@ if (innerWidth < 760) legendaAberta(false);
 const aviso = document.querySelector(".aviso"), maisAviso = aviso.querySelector(".mais");
 maisAviso.onclick = () => { const a = aviso.classList.toggle("aberto"); maisAviso.setAttribute("aria-expanded", String(a)); maisAviso.textContent = a ? "Ler menos" : "Ler mais"; };
 ajustarMapa(); mapa.fitBounds(base.getBounds());
+// Se a página abriu com o mapa ainda sem tamanho (aba oculta), enquadra de novo assim que ele ganhar tamanho.
+if (window.ResizeObserver) { let primeira = true;
+  new ResizeObserver(() => { if (primeira && $("mapa").clientWidth > 0) { primeira = false; mapa.invalidateSize(); mapa.fitBounds(base.getBounds(), {animate: false}); } }).observe($("mapa")); }
 // Balões informativos ("i"): abrem com clique, fecham com outro clique, Esc ou clicando fora
 const fecharInfos = () => document.querySelectorAll(".info-balao").forEach(x => { x.hidden = true; x.previousElementSibling.setAttribute("aria-expanded", "false"); });
 document.querySelectorAll(".info").forEach(b => b.addEventListener("click", e => {

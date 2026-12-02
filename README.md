@@ -1,6 +1,6 @@
 # Portfólio
 
-Projetos de visualização de dados e mapas interativos. Todos os exemplos publicados aqui usam **dados fictícios**.
+Projetos de visualização de dados e mapas interativos. Todos os exemplos publicados aqui usam **dados fictícios** (só mapas de fundo públicos, como o OpenStreetMap, são reais).
 
 | Projeto | O que é | Tecnologias |
 |---|---|---|
