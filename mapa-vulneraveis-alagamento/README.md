@@ -4,7 +4,9 @@ Mapa interativo para apoiar a ação em eventos de alagamento: mostra onde moram
 
 > **Todos os dados desta demonstração são fictícios.** A "cidade", as áreas, as vias, a mancha de inundação, as pessoas, os nomes e os endereços são sorteados por um script (`fonte/gerar_demo.R`). Nenhuma pessoa, lugar ou base de dados real é usado, e o mapa não faz nenhum pedido à internet.
 
-**Ver a demonstração:** abra [`index.html`](index.html) no navegador (arquivo único, funciona sem internet).
+**Ver a demonstração online:** https://douglasg1997.github.io/portfolio/mapa-vulneraveis-alagamento/
+
+Ou baixe o repositório e abra [`index.html`](index.html) no navegador (arquivo único, funciona sem internet).
 
 ![Visão geral](docs/visao-geral.jpg)
 
