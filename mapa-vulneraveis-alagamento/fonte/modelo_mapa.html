@@ -1,0 +1,783 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa de Vulneráveis em Alagamento | demonstração com dados fictícios</title>
+<style>
+/*LEAFLET_CSS*/
+</style>
+<style>
+/* Visual escuro: tom areia, vidro e cantos redondos. Mapa e dados ficam estáveis: sem animação decorativa sobre eles. */
+:root{--bg:#101619;--ink:#f5f3ee;--ink-2:#c9d0d2;--muted:#9fadb2;
+ --areia:#e8c39a;--areia-forte:#f4d7b4;--agua:#5eead4;--ok:#6ee7a0;--bad:#ff9b9b;
+ --vidro:rgba(255,255,255,.055);--vidro-forte:rgba(255,255,255,.1);--borda:rgba(255,255,255,.13);
+ --painel:rgba(16,22,25,.93);
+ --r-g:28px;--r:20px;--r-pill:999px;
+ --sans:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+ --titulo:Bahnschrift,"Segoe UI Variable Display","Segoe UI",sans-serif;
+ --suave:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{font:14px/1.45 var(--sans);color:var(--ink);display:flex;flex-direction:column;gap:10px;padding:14px;color-scheme:dark;
+ background:radial-gradient(60vmax 60vmax at 100% -10%,rgba(45,150,150,.22),transparent 70%),radial-gradient(60vmax 60vmax at -5% 110%,rgba(214,140,82,.17),transparent 70%),var(--bg)}
+@keyframes entrada{from{opacity:0;transform:translateY(14px)}}
+@keyframes entra-dir{from{opacity:0;transform:translateX(18px)}}
+header{display:flex;gap:6px 16px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 10px 8px 12px;border-radius:32px;background:var(--vidro);border:1px solid var(--borda);backdrop-filter:blur(18px);animation:entrada .6s var(--suave) both}
+header h1{display:flex;align-items:center;gap:12px;margin:0;font:600 17px var(--titulo);text-transform:uppercase;letter-spacing:.1em}
+header h1 .logo{width:34px;height:34px;padding:7px;border-radius:50%;background:var(--areia);color:#1d1710;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+header span{font-size:12.5px;color:var(--ink-2);padding:5px 14px;border-radius:var(--r-pill);border:1px solid var(--borda);background:rgba(8,13,16,.5)}
+.aviso{padding:8px 20px;border-radius:var(--r);font-size:12.5px;color:var(--ink-2);background:rgba(232,195,154,.09);border:1px solid rgba(232,195,154,.32);animation:entrada .6s .08s var(--suave) both}
+.aviso strong{color:var(--areia-forte)}
+main{flex:1;display:grid;grid-template-columns:340px minmax(0,1fr);gap:10px;min-height:0}
+aside{overflow:auto;padding:20px 18px;border-radius:var(--r-g);background:var(--vidro);border:1px solid var(--borda);backdrop-filter:blur(18px);scrollbar-color:#3a474d transparent;animation:entrada .7s .14s var(--suave) both}
+#mapa{min-height:0;border-radius:var(--r);border:1px solid var(--borda);overflow:hidden;isolation:isolate;background:#e4ebf5;animation:entrada .7s .22s var(--suave) both}
+h2{font:600 12px var(--sans);margin:18px 0 6px;color:var(--muted)}
+.total{font:600 46px/1 var(--titulo);font-variant-numeric:tabular-nums;color:var(--areia)}
+.sub{color:var(--muted);font-size:12px}
+label.op{display:flex;gap:9px;align-items:center;padding:5px 10px;margin:0 -10px;border-radius:var(--r-pill);cursor:pointer;transition:background-color .2s}
+label.op:hover{background:var(--vidro-forte)}
+label.op b{margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink-2)}
+input[type=checkbox],input[type=radio]{accent-color:var(--areia);width:16px;height:16px;margin:0;flex:none}
+fieldset{border:1px solid var(--borda);border-radius:var(--r);margin:14px 0 0;padding:6px 14px 8px}
+legend{font-size:13px;font-weight:600;color:var(--ink-2);padding:0 6px}
+.icone{width:24px;height:24px;border-radius:50%;background:rgba(232,195,154,.16);border:1px solid rgba(232,195,154,.35);padding:4px;flex:none;fill:none;stroke:var(--areia);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mancha-legenda{display:flex;gap:8px;align-items:center}.mancha-legenda span{width:22px;height:14px;border-radius:4px;background:rgba(0,168,232,.45);border:1.5px solid #5ec8ea;flex:none}
+.bola{width:12px;height:12px;border-radius:50%;flex:none;border:1.5px solid rgba(255,255,255,.75)}
+.bola.anel{background:transparent;border:2.5px solid #0086b3;box-shadow:0 0 0 1.5px #fff}
+.bola.selec{background:transparent;border:2.5px solid #e8c39a;box-shadow:0 0 0 1.5px #1d1710}
+.bola.num{width:16px;height:16px;border:1.5px solid #1d1710;background:var(--areia);color:#1d1710;font:700 10px/13px var(--sans);text-align:center}
+#legenda .sub{margin-top:3px;max-width:230px}
+.leaflet-bottom.leaflet-left{bottom:44px}
+select{width:100%;padding:8px 14px;border:1px solid var(--borda);border-radius:var(--r-pill);font:inherit;color:var(--ink);background:rgba(255,255,255,.07);color-scheme:dark}
+select option{background:#1a2327;color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:13px}
+th{font-size:12px;font-weight:600;color:var(--muted)}
+th,td{padding:6px 6px;border-bottom:1px solid var(--borda);text-align:left}
+th:last-child,td:last-child{text-align:right}
+tbody tr{transition:background-color .2s}tbody tr:hover{background:var(--vidro)}
+td button{all:unset;cursor:pointer;color:var(--areia);transition:color .2s}
+tbody tr.marcada{background:rgba(232,195,154,.12)}
+td button[aria-pressed=true]{color:var(--areia-forte);font-weight:600}
+td button:hover{color:var(--areia-forte);text-decoration:underline}
+:focus-visible,td button:focus-visible{outline:3px solid var(--areia);outline-offset:2px;border-radius:6px}
+.area-nome{font:12px var(--sans)}
+
+/* quadros sobre o mapa */
+#painel-filtros,#painel-legenda{background:var(--painel);border:1px solid var(--borda);border-radius:var(--r);box-shadow:0 10px 30px rgba(0,0,0,.35);font:13px/1.45 var(--sans);color:var(--ink)}
+#painel-filtros{width:310px;max-width:calc(100vw - 40px);padding:0 14px 6px;cursor:auto}
+.painel-cab{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0 8px}
+.painel-cab strong{font:600 14px var(--titulo);letter-spacing:.08em;text-transform:uppercase}
+#recolher{font:600 12px var(--sans);color:#1d1710;background:var(--areia);border:0;border-radius:var(--r-pill);padding:5px 14px;cursor:pointer;transition:background-color .2s}
+#recolher:hover{background:var(--areia-forte)}
+#filtros-corpo{display:grid;grid-template-rows:1fr;transition:grid-template-rows .4s var(--suave),opacity .3s}
+#filtros-corpo.fechado{grid-template-rows:0fr;opacity:0}
+#filtros-corpo>.interno{min-height:0;overflow:auto;max-height:calc(100vh - 400px);padding-bottom:8px;scrollbar-color:#3a474d transparent}
+#filtros-corpo h2:first-child{margin-top:2px}
+#painel-legenda{padding:10px 14px;max-width:260px}
+#painel-legenda strong{display:block;margin-bottom:6px;color:var(--ink-2)}
+
+/* controles do Leaflet no mesmo vidro */
+.leaflet-container{font-family:var(--sans)}
+.leaflet-control-layers,.leaflet-bar{background:var(--painel);color:var(--ink);border:1px solid var(--borda)!important;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.leaflet-control-layers{border-radius:var(--r)}
+.leaflet-control-layers-toggle{background-image:none!important}   /* o Leaflet pede images/layers.png, que não existe aqui (404) */
+.leaflet-control-layers-expanded{padding:10px 16px 10px 12px}
+.leaflet-control-layers-separator{border-top-color:var(--borda)}
+.leaflet-control-layers label{margin:3px 0}
+.leaflet-bar{border-radius:18px;overflow:hidden}
+.leaflet-bar a,.leaflet-bar a:hover{background:transparent;color:var(--ink);border-bottom-color:var(--borda);border-radius:0!important;transition:background-color .2s,color .2s}
+.leaflet-bar a:hover{background:var(--vidro-forte);color:var(--areia)}
+.leaflet-control-scale-line{background:rgba(16,22,25,.94);color:var(--ink);text-shadow:none;font:600 12px/1.4 var(--sans);padding:2px 8px;border:2px solid var(--ink-2);border-top:0;border-radius:0 0 8px 8px;box-shadow:none}
+.leaflet-control-attribution{background:var(--painel)!important;color:var(--muted);border-radius:12px 0 0 0}
+.leaflet-control-attribution a{color:var(--areia)}
+.leaflet-top.leaflet-right .leaflet-control{animation:entra-dir .6s .4s var(--suave) both}
+.leaflet-popup-content-wrapper{background:rgba(16,22,25,.95);color:var(--ink);border:1px solid var(--borda);border-radius:var(--r);box-shadow:0 14px 36px rgba(0,0,0,.45)}
+.leaflet-popup-tip{background:rgba(16,22,25,.95)}
+.leaflet-popup-content{font:13px/1.5 var(--sans);margin:14px 18px}
+.leaflet-popup-content strong{color:var(--areia)}
+/* popup (protótipo aprovado em 02/12/2026) */
+.pp-leaf .leaflet-popup-content-wrapper{animation:abre .28s var(--suave) both;transform-origin:50% 100%}
+.pp-leaf .leaflet-popup-content{margin:16px 18px 14px}
+@keyframes abre{from{opacity:0;transform:translateY(10px) scale(.96)}}
+svg.pp-i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.700;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.pp-nome{font:600 19px/1.2 var(--titulo);margin:0 22px 2px 0;overflow-wrap:anywhere}
+.pp-meta{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;color:var(--muted);font-size:12.5px}
+.pp-copiar{all:unset;cursor:pointer;display:inline-flex;gap:5px;align-items:center;color:var(--ink-2);font-variant-numeric:tabular-nums;padding:1px 8px;border-radius:var(--r-pill);border:1px solid var(--borda);transition:background-color .2s,color .2s}
+.pp-copiar:hover{background:var(--vidro-forte);color:var(--areia)}
+.pp-copiar:focus-visible{outline:3px solid var(--areia);outline-offset:2px}
+.pp-selos{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 2px}
+.pp-selo{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:3px 11px 3px 8px;border-radius:var(--r-pill);border:1px solid rgba(232,195,154,.35);background:rgba(232,195,154,.1);color:var(--areia-forte)}
+.pp-selo.agua{border-color:rgba(94,234,212,.45);background:rgba(94,234,212,.1);color:var(--agua)}
+.pp-selo.neutro{border-color:var(--borda);background:var(--vidro);color:var(--ink-2)}
+.pp-aviso{margin:12px 0 0;padding:8px 12px;border-radius:14px;border:1px solid rgba(255,155,155,.5);background:rgba(255,155,155,.1);display:flex;gap:9px;align-items:flex-start;font-size:13px}
+.pp-aviso .pp-i{color:var(--bad);font-size:17px;margin-top:2px}
+.pp-bloco{margin-top:12px;padding-top:11px;border-top:1px solid var(--borda)}
+.pp-bloco h4{display:flex;align-items:center;gap:7px;margin:0 0 5px;font:600 12px var(--sans);color:var(--muted)}
+.pp-bloco h4 .pp-i{font-size:15px;color:var(--areia)}
+.pp-forte{font-weight:600;overflow-wrap:anywhere}
+.pp-sub{color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}
+.pp-grade{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;margin:0}
+.pp-grade dt{font-size:12px;color:var(--muted)}.pp-grade dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.pp-rodape{margin-top:13px;padding:8px 14px;border-radius:var(--r-pill);background:rgba(232,195,154,.12);border:1px solid rgba(232,195,154,.3);color:var(--areia-forte);font-size:12.5px;font-weight:600;display:flex;gap:8px;align-items:center;justify-content:center}
+.leaflet-container a.leaflet-popup-close-button{color:var(--muted);transition:color .2s}
+.leaflet-container a.leaflet-popup-close-button:hover{color:var(--areia)}
+.leaflet-tooltip{background:var(--painel);color:var(--ink);border:1px solid var(--borda);border-radius:12px;box-shadow:none;padding:4px 10px}
+.leaflet-tooltip::before{display:none}
+.leaflet-top.leaflet-left{z-index:1001}   /* a lista da busca passa por cima dos quadros do canto direito */
+.busca{position:relative;width:300px;max-width:calc(100vw - 90px);z-index:900}
+.busca .pp-i{position:absolute;left:14px;top:11px;font-size:17px;color:var(--areia);pointer-events:none}
+.busca input{width:100%;font:14px var(--sans);color:var(--ink);padding:9px 16px 9px 41px;border-radius:var(--r-pill);border:1px solid var(--borda);background:var(--painel);box-shadow:0 10px 30px rgba(0,0,0,.3);color-scheme:dark}
+.busca input::placeholder{color:var(--muted)}
+.busca-painel{position:absolute;left:0;right:0;top:calc(100% + 6px);max-height:340px;overflow:auto;background:rgba(16,22,25,.96);border:1px solid var(--borda);border-radius:var(--r);box-shadow:0 14px 36px rgba(0,0,0,.45);scrollbar-color:#3a474d transparent;animation:abre .22s var(--suave) both;transform-origin:50% 0}
+.busca-aviso{padding:9px 14px;font-size:12px;color:var(--muted)}
+.busca-lista{list-style:none;margin:0;padding:0 0 6px}
+.busca-lista li{padding:8px 14px;cursor:pointer;border-top:1px solid var(--borda);transition:background-color .15s}
+.busca-lista li:hover,.busca-lista li.ativo{background:var(--vidro-forte)}
+.busca-lista li strong{display:block;font-size:13px;overflow-wrap:anywhere}
+.busca-lista li span{font-size:12px;color:var(--muted)}
+.op-todos{margin-bottom:2px;font-weight:600;border-bottom:1px solid var(--borda);border-radius:0;padding-bottom:7px}
+.com-info{position:relative;display:flex;align-items:center;gap:8px}
+.info-caixa{display:inline-flex}
+.info{width:20px;height:20px;border-radius:50%;border:1px solid var(--borda);background:var(--vidro);color:var(--areia);font:italic 700 12px/1 Georgia,serif;cursor:pointer;display:grid;place-items:center;padding:0;transition:background-color .2s,color .2s}
+.info:hover,.info[aria-expanded=true]{background:var(--areia);color:#1d1710}
+.info-balao{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:5;padding:10px 14px;border-radius:16px;background:rgba(16,22,25,.98);border:1px solid var(--borda);box-shadow:0 14px 36px rgba(0,0,0,.5);color:var(--ink-2);font:400 12.5px/1.5 var(--sans);animation:abre .22s var(--suave) both;transform-origin:20px 0}
+@media (max-width:1100px){header h1{font-size:15px;letter-spacing:.06em}header span{font-size:12px;padding:4px 12px}}
+.so-celular{display:none}
+#filtro-ativo{align-items:center;justify-content:space-between;gap:10px;padding:6px 8px 6px 16px;border-radius:var(--r-pill);background:rgba(232,195,154,.12);border:1px solid rgba(232,195,154,.35);font-size:13px;color:var(--areia-forte);font-weight:600}
+#filtro-ativo button{font:600 12px var(--sans);color:#1d1710;background:var(--areia);border:0;border-radius:var(--r-pill);padding:7px 14px;min-height:36px;cursor:pointer;flex:none}
+#filtro-ativo span{overflow-wrap:anywhere}
+/* Celular: cabeçalho enxuto, mapa ocupa a tela, lista de áreas embaixo (rola a página interna), controles menores e pensados para toque */
+@media (max-width:760px){
+ .so-celular{display:inline-flex}
+ body{padding:8px;gap:8px;height:100dvh}
+ header{flex-wrap:nowrap;gap:8px;padding:6px 8px;border-radius:26px}
+ header h1{font-size:13px;letter-spacing:.05em;gap:8px;line-height:1.15}
+ header h1 .logo{width:28px;height:28px;padding:6px}
+ header span#atual{display:none}
+ #chip,#voltar,#legenda-botao{font:600 12px var(--sans);color:#1d1710;background:var(--areia);border:0;border-radius:var(--r-pill);padding:8px 14px;min-height:40px;align-items:center;justify-content:center;cursor:pointer}
+ #chip{margin-left:auto;white-space:nowrap;flex:none}
+ #voltar{width:100%;margin-bottom:10px}
+ .aviso{padding:6px 12px;font-size:11.5px;border-radius:16px}
+ .aviso .resto{display:none}.aviso.aberto .resto{display:inline}
+ .aviso .mais{all:unset;cursor:pointer;color:var(--areia);font-weight:600;text-decoration:underline;padding:6px 4px}
+ main{display:flex;flex-direction:column;gap:8px;overflow-y:auto;scrollbar-width:none}
+ main::-webkit-scrollbar{display:none}
+ #mapa{order:-1;flex:none;min-height:320px}
+ aside{flex:none;overflow:visible;padding:16px}
+ .busca{width:calc(100vw - 112px);max-width:300px}
+ .busca input{font-size:16px;padding:11px 16px 11px 41px}
+ .busca .pp-i{top:14px}
+ .leaflet-touch .leaflet-bar a{width:40px;height:40px;line-height:40px}
+ .leaflet-control-layers-toggle{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e8c39a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M12 3 3 8l9 5 9-5z'/><path d='M3 12.500l9 5 9-5'/><path d='M3 16.500l9 5 9-5'/></svg>")!important;background-size:24px 24px!important;background-repeat:no-repeat;background-position:center;width:44px;height:44px}
+ .leaflet-control-layers:not(.leaflet-control-layers-expanded){border-radius:50%}
+ .leaflet-top .leaflet-control-layers-expanded{margin-top:54px!important}   /* aberto, o quadro de camadas desce para baixo da busca em vez de ficar por trás dela */
+ #painel-filtros{max-width:calc(100vw - 100px)}
+ #painel-filtros.recolhido{width:auto;padding:0 8px}
+ #painel-filtros.recolhido .painel-cab strong{display:none}
+ #painel-filtros.recolhido #filtros-corpo{display:none}
+ #recolher{min-height:36px}
+ #filtros-corpo>.interno{max-height:55dvh}
+ label.op{padding:9px 10px;min-height:44px}
+ input[type=checkbox],input[type=radio]{width:20px;height:20px}
+ select{font-size:16px;padding:10px 14px}
+ .info{width:28px;height:28px}
+ .leaflet-container a.leaflet-popup-close-button{width:40px;height:40px;font-size:24px;line-height:38px;top:2px;right:2px}
+ .pp-copiar{min-height:32px;padding:3px 12px}
+ #painel-legenda{padding:6px;max-width:calc(100vw - 60px)}
+ #painel-legenda strong{display:none}
+ #painel-legenda:not(.fechada) strong{display:block;margin:8px 8px 4px}
+ #painel-legenda.fechada #legenda{display:none}
+ .leaflet-control-attribution{font-size:9.500px;line-height:1.3}
+ .leaflet-bottom.leaflet-left{bottom:36px}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header><h1><svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500c3 4 6 7.200 6 10.500a6 6 0 0 1-12 0c0-3.300 3-6.500 6-10.500z M9.500 14.500a2.500 2.500 0 0 0 2.500 2.500"/></svg>Mapa de Vulneráveis em Alagamento</h1><span id="atual"></span><button type="button" id="chip" class="so-celular" aria-label="Total de pessoas; abre a lista de áreas">0 pessoas</button></header>
+<div class="aviso" role="note"><strong>Dados fictícios:</strong> nenhuma pessoa real.<span class="resto"> Nomes, endereços, áreas, vias e a mancha de inundação foram gerados por um script, só para demonstrar o funcionamento do mapa. Não representam nenhum lugar, pessoa ou base de dados.</span> <button type="button" class="mais so-celular" aria-expanded="false">Ler mais</button></div>
+<div id="filtro-ativo" class="so-celular" hidden><span></span><button type="button">Limpar</button></div>
+<main>
+<aside id="lista-areas">
+  <button type="button" id="voltar" class="so-celular">Voltar ao mapa</button>
+  <div class="total" id="total" aria-live="polite">0</div>
+  <div class="sub" id="subtotal"></div>
+  <h2>Fora do mapa (com os filtros atuais)</h2><div id="fora" class="sub"></div>
+  <h2>Pessoas no mapa por área</h2>
+  <table><thead><tr><th scope="col">Área</th><th scope="col">Pessoas</th></tr></thead><tbody id="ranking"></tbody></table>
+  <div class="sub" style="margin-top:6px">Contagem absoluta: não considera a população de cada área.</div>
+  <div class="sub so-celular" id="atual-aside" style="margin-top:10px"></div>
+</aside>
+<div id="mapa" role="application" aria-label="Mapa com as residências das pessoas (dados fictícios)"></div>
+</main>
+<div id="guarda" hidden>
+<div id="painel-filtros">
+  <div class="painel-cab"><strong>Filtros</strong><button type="button" id="recolher" aria-expanded="true" aria-controls="filtros-corpo">Recolher</button></div>
+  <div id="filtros-corpo"><div class="interno">
+  <fieldset><legend>Visualização</legend>
+    <label class="op"><input type="radio" name="visao" value="vivos" checked> Pessoas de maior risco</label>
+    <label class="op"><input type="radio" name="visao" value="obitos"> Óbitos (mortalidade)</label>
+  </fieldset>
+  <div id="so-obitos" hidden>
+    <h2>Ano do óbito</h2><select id="f-ano" aria-label="Filtrar pelo ano do óbito"></select>
+    <h2>Causa básica</h2><select id="f-causa" aria-label="Filtrar pela causa básica"></select>
+    <label class="op"><input type="checkbox" id="f-marca"> Só quem teve marca de acamado</label>
+    <div class="sub">Pessoas do atendimento domiciliar ou com os CIDs de mobilidade; não é a mortalidade geral. Local: endereço atual do cadastro, não o local do óbito.</div>
+  </div>
+  <div id="so-vivos">
+  <h2>Quem mostrar (basta estar em um grupo marcado)</h2>
+  <label class="op op-todos"><input type="checkbox" id="f-todos" checked> <span>Marcar todos</span></label>
+  <div id="f-grupo"></div>
+  <h2 class="com-info">Acamados <span class="info-caixa"><button type="button" class="info" aria-label="Como ler o desenho e as cores" aria-expanded="false" aria-controls="info-acam">i</button><div class="info-balao" id="info-acam" role="note" hidden>O desenho mostra o grupo mais crítico da pessoa entre os marcados, nesta ordem: oxigênio, CPAP/BiPAP, diálise, traqueostomia, cama (acamado), cadeira de rodas (CID), casa (domiciliado). A cor mostra a gravidade do grupo desenhado: vermelho escuro (oxigênio, CPAP/BiPAP, diálise), laranja (traqueostomia, acamado persistente) e amarelo (acamado recente, idoso com CID, idoso domiciliado).</div></span></h2>
+  <select id="f-acamado" aria-label="Filtrar pela classe de acamado">
+    <option value="">Todos os grupos marcados acima</option>
+    <option value="0">Só acamado persistente (mais de 90 dias)</option>
+    <option value="01">Só acamado persistente ou recente</option>
+  </select>
+  </div>
+  <h2 class="com-info">Inundação <span class="info-caixa"><button type="button" class="info" aria-label="Sobre a área de inundação" aria-expanded="false" aria-controls="info-inund">i</button><div class="info-balao" id="info-inund" role="note" hidden>Mancha de inundação fictícia, desenhada só para demonstrar o filtro. É um cenário de exemplo, não um estudo real. Liga e desliga no quadro do canto do mapa.</div></span></h2>
+  <div class="mancha-legenda"><span aria-hidden="true"></span> Área suscetível a inundação</div>
+  <label class="op"><input type="checkbox" id="f-inund"> Mostrar só quem está na área <b id="n-inund"></b></label>
+  <h2>Precisão da localização</h2><div id="f-prec"></div>
+  <h2>Distrito sanitário</h2>
+  <select id="f-dist" aria-label="Filtrar por distrito"></select>
+  <h2>Área de abrangência</h2>
+  <select id="f-area" aria-label="Filtrar por área de abrangência"></select>
+  </div></div>
+</div>
+<div id="painel-legenda"><button type="button" id="legenda-botao" class="so-celular" aria-expanded="true" aria-controls="legenda">Legenda</button><strong>Cor do ícone</strong><div id="legenda"></div></div>
+</div>
+<script>
+/*LEAFLET_JS*/
+</script>
+<script>
+const AREAS = __AREAS__;
+// colunas: id, classe de acamado, bits de grupo, idade, último atendimento, unidade, área, lat, lon,
+// qualidade, motivo, óbito a conferir, CID, ano do óbito, data do óbito, causa básica, teve marca de acamado, precisão, dentro da mancha de inundação.
+const P = __PONTOS__;
+const INFO = __INFO__;
+const GRUPO = ["Acamado (persistente ou recente)","Oxigênio domiciliar","CPAP ou BiPAP","Diálise peritoneal",
+ "Traqueostomia ou aspiração","Idoso domiciliado","Idoso com CID de mobilidade ou dependência"];
+// (as cores dos vivos vêm de NIVEL, mais abaixo)
+// Cores por gravidade (decisão de 02/12/2026): vermelhos escuros = grave, laranjas = médio, amarelos = leve.
+// A cor segue o grupo mais grave marcado. Desenho e contorno trocam entre branco e escuro pelo contraste.
+const NIVEL = {
+  oxigenio: ["Grave: oxigênio ou CPAP/BiPAP", "#8e1b1b"], dialise: ["Grave: diálise peritoneal", "#b3261e"],
+  traqueo: ["Médio: traqueostomia ou aspiração", "#d9480f"], persistente: ["Médio: acamado persistente", "#f08c00"],
+  recente: ["Leve: acamado recente", "#f5c518"], cid: ["Leve: idoso com CID de mobilidade", "#ffd43b"], domiciliado: ["Leve: idoso domiciliado", "#ffe680"]};
+const _lin = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); };
+const _lum = h => { const n = parseInt(h.slice(1), 16); return .2126 * _lin(n >> 16) + .7152 * _lin(n >> 8 & 255) + .0722 * _lin(n & 255); };
+const _razao = (a, b) => { const x = _lum(a), y = _lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+const glifoDe = f => _razao(f, "#ffffff") >= _razao(f, "#1d1710") ? "#ffffff" : "#1d1710";
+const VIAS = __VIAS__;
+const MANCHA = __MANCHA__;
+// desenhos próprios em quadro 24x24; a ordem dos grupos segue GRUPO e o último é o do óbito
+const ICONE = [
+ "M3 19V6 M3 15h18 M21 19v-6a3 3 0 0 0-3-3h-7v5 M7 9.2a1.8 1.8 0 1 0 .01 0",
+ "M9 9h6a1.5 1.5 0 0 1 1.5 1.5V20a1.5 1.5 0 0 1-1.5 1.500H9A1.5 1.5 0 0 1 7.500 20v-9.500A1.5 1.5 0 0 1 9 9z M10.500 9V6h3v3 M8.500 4h7 M7.500 15h9",
+ "M12 7c3.500 0 5.500 4 5.500 6.500S15.500 18 12 18s-5.500-2-5.500-4.500S8.500 7 12 7z M12 7V3.500h7 M6.500 12.500H3 M17.500 12.500H21",
+ "M12 3.500c3 4 6 7.2 6 10.500a6 6 0 0 1-12 0c0-3.300 3-6.500 6-10.500z M9.500 14.500a2.500 2.500 0 0 0 2.500 2.500",
+ "M12 3v9 M12 11l-2.500 2 M12 11l2.500 2 M9 8c-3 1-5 6-5 10 0 3 6 2 6-1v-5 M15 8c3 1 5 6 5 10 0 3-6 2-6-1v-5",
+ "M3.500 11.500 12 4l8.500 7.500 M6 10v10h12V10 M10 20v-6h4v6",
+ "M10 3.500a1.5 1.5 0 1 0 .01 0 M10 8v6.500h6l2.500 5 M10 11h5 M7.500 11.500a5.500 5.500 0 1 0 7 8",
+ "M12 3v18 M6.500 8.500h11"];
+const CAMINHO = ICONE.map(d => new Path2D(d));
+const PRIORIDADE = [1, 2, 3, 4, 0, 6, 5];
+const PRECISAO = ["Boa (número da casa)","Moderada (rua ou CEP, até 500 m)","Só pelo CEP (mais de 500 m)","Imprecisa (bairro ou a revisar)"];
+const svgIcone = i => { const ns = "http://www.w3.org/2000/svg", s = document.createElementNS(ns, "svg"), c = document.createElementNS(ns, "path");
+  s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("class", "icone"); s.setAttribute("aria-hidden", "true"); c.setAttribute("d", ICONE[i]); s.append(c); return s; };
+// Ícone padrão (aprovado em 02/12/2026): pino com a ponta no endereço; óbito com cabeça quadrada; moradores abertos no laço
+// em pentágono. Os anéis de inundação e de seleção seguem o contorno. Com ?formato=circulo volta o círculo antigo.
+const PINO = new URLSearchParams(location.search).get("formato") !== "circulo";
+const ALT = 1.733;   // distância da ponta ao centro da cabeça, em raios
+function caminhoPino(c, cx, cy, R, tipo, d) {   // d: distância do centro da cabeça à ponta; R: escala (cabeça redonda = raio R)
+  c.beginPath();
+  const u = R / 15;
+  if (tipo === "obito") {   // óbito: cabeça quadrada de cantos redondos
+    const h = R * .95, k = R * .5;
+    c.moveTo(cx, cy + d); c.lineTo(cx - .45 * R, cy + h);
+    c.arcTo(cx - h, cy + h, cx - h, cy - h, k); c.arcTo(cx - h, cy - h, cx + h, cy - h, k);
+    c.arcTo(cx + h, cy - h, cx + h, cy + h, k); c.arcTo(cx + h, cy + h, cx + .45 * R, cy + h, k);
+    c.closePath(); return;
+  }
+  const f = Math.acos(Math.min(.98, R / d)), q = Math.PI / 2;
+  c.moveTo(cx, cy + d); c.lineTo(cx + R * Math.cos(q + f), cy + R * Math.sin(q + f));
+  c.arc(cx, cy, R, q + f, q - f + 2 * Math.PI, false); c.closePath();
+}
+function caminhoPenta(c, cx, cy, Rp) {   // pentágono regular, ponta para cima (moradores do laço)
+  c.beginPath();
+  for (let k = 0; k < 5; k++) { const a = -Math.PI / 2 + k * 2 * Math.PI / 5; c[k ? "lineTo" : "moveTo"](cx + Rp * Math.cos(a), cy + Rp * Math.sin(a)); }
+  c.closePath();
+}
+const limitesPino = function () {
+  const R = this._radius, w = this._clickTolerance() + 26;
+  this._pxBounds = new L.Bounds(this._point.subtract([R + w, ALT * R + R + w]), this._point.add([R + w, w]));
+};
+const toquePino = function (q) {
+  if (this.options.forma === "penta") return Math.hypot(q.x - this._point.x, q.y - this._point.y) <= this._radius * 1.12 + this._clickTolerance();
+  const R = this._radius, t = this._clickTolerance(), x = this._point.x, y = this._point.y, hy = y - ALT * R;
+  if (Math.hypot(q.x - x, q.y - hy) <= R * 1.1 + t) return true;
+  return q.y > hy && q.y <= y + t && Math.abs(q.x - x) <= R * .75 * (y + t - q.y) / (ALT * R + t) + t;
+};
+const seloNumero = (c, bx, by, R, qtd) => {   // várias pessoas no mesmo endereço: número no canto
+  const b = Math.max(7, R * .62), t = qtd > 99 ? "99+" : String(qtd);
+  c.save(); c.beginPath(); c.arc(bx, by, b, 0, 2 * Math.PI); c.fillStyle = "#e8c39a"; c.fill();
+  c.lineWidth = 1.500; c.strokeStyle = "#1d1710"; c.stroke();
+  c.fillStyle = "#1d1710"; c.font = "700 " + Math.round(b * (t.length > 2 ? 1 : 1.25)) + "px 'Segoe UI',sans-serif";
+  c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(t, bx, by + .5); c.restore();
+};
+// Desenha o pino (ou o pentágono do laço) com a ponta (ou o centro) em (px, py): corpo, anel de inundação, seleção e desenho interno.
+function desenharPino(c, px, py, R, o) {
+  const penta = o.forma === "penta", cx = px, cy = penta ? py : py - ALT * R, tipo = o.icone === 7 ? "obito" : o.tipo, gl = o.glifo || "#fff";
+  const forma = g => penta ? caminhoPenta(c, cx, cy, R * 1.12 + g * 1.236) : caminhoPino(c, cx, cy, R + g, tipo, ALT * R + .8 * g);
+  c.save(); c.globalAlpha = 1; c.setLineDash([]); c.lineJoin = "round";
+  if (o.sel) {   // contorno de seleção colado ao ícone (mesma forma, traço grosso): faixa areia com fio escuro por fora, sem vãos
+    const h = o.inund ? 9 : 5.500; forma(0);
+    [["#1d1710", 2 * (h + 2)], ["#e8c39a", 2 * h]].forEach(([cor, w]) => { c.strokeStyle = cor; c.lineWidth = w; c.stroke(); });
+  }
+  if (o.inund) [["#fff", 4.500], ["#0086b3", 2.200]].forEach(([cor, w]) => { forma(3.500); c.strokeStyle = cor; c.lineWidth = w; c.stroke(); });
+  forma(0); c.lineWidth = 3; c.strokeStyle = gl; c.stroke(); c.fillStyle = o.fillColor; c.fill();   // contorno primeiro, depois o preenchimento (sem emendas)
+  const e = R * 1.3 / 24; c.translate(cx - 12 * e, cy - 12 * e); c.scale(e, e);
+  c.strokeStyle = gl; c.lineWidth = 2.200; c.lineCap = "round"; c.lineJoin = "round"; c.stroke(CAMINHO[o.icone]);
+  c.restore();
+}
+// Figurinhas: cada combinação de forma, cor, desenho, tamanho e inundação é desenhada uma vez numa tela pequena e depois só colada.
+// Com ~6 mil pontos isso troca centenas de milissegundos por poucas dezenas a cada redesenho do mapa.
+const FIGURINHAS = new Map(), ESCALA_TELA = L.Browser.retina ? 2 : 1;
+function figurinha(o, R) {
+  const chave = [o.forma || "", o.tipo || "", o.icone, o.fillColor, o.glifo, o.inund ? 1 : 0, R].join("|");
+  let f = FIGURINHAS.get(chave); if (f) return f;
+  const penta = o.forma === "penta", meio = Math.ceil((penta ? R * 1.12 : R) + 10);   // margem para anéis e ponta
+  const ox = meio, oy = penta ? meio : Math.ceil(ALT * R + R + 10), w = 2 * meio, h = oy + (penta ? meio : 10);
+  const cv = document.createElement("canvas"); cv.width = w * ESCALA_TELA; cv.height = h * ESCALA_TELA;
+  const c = cv.getContext("2d"); c.scale(ESCALA_TELA, ESCALA_TELA);
+  desenharPino(c, ox, oy, R, {...o, sel: false});
+  f = {cv, ox, oy, w, h}; FIGURINHAS.set(chave, f); return f;
+}
+const Marcador = L.CircleMarker.extend({...(PINO ? {_updateBounds: limitesPino, _containsPoint: toquePino} : {}), _updatePath() {
+  const r = this._renderer; if (!r._drawing || this._empty()) return;
+  const c = r._ctx, p = this._point, o = this.options, R = this._radius * (o.escala == null ? 1 : o.escala);
+  if (R < 1) return;   // moradores do laço começam do tamanho zero
+  if (PINO) {
+    // Ícone parado: cola uma figurinha já desenhada (rápido). Selecionado ou em animação: desenha na hora.
+    if (o.sel || R !== this._radius) desenharPino(c, p.x, p.y, R, o);
+    else { const f = figurinha(o, R); c.drawImage(f.cv, p.x - f.ox, p.y - f.oy, f.w, f.h); }
+    if (o.qtd > 1) { const penta = o.forma === "penta"; seloNumero(c, p.x + R * .78, (penta ? p.y : p.y - ALT * R) - R * .78, R, o.qtd); }
+    return;
+  }
+  c.save(); c.globalAlpha = 1; c.setLineDash([]);
+  if (o.inund) {   // anel azul-água com halo branco: está dentro da área de inundação
+    c.beginPath(); c.arc(p.x, p.y, R + 3.500, 0, 2 * Math.PI);
+    c.strokeStyle = "#fff"; c.lineWidth = 4.500; c.stroke();
+    c.strokeStyle = "#0086b3"; c.lineWidth = 2.200; c.stroke();
+  }
+  c.beginPath(); c.arc(p.x, p.y, R, 0, 2 * Math.PI); c.fillStyle = o.fillColor; c.fill();
+  c.lineWidth = o.energia ? Math.max(2, R / 4.500) : 1; c.strokeStyle = o.energia ? "#05101f" : "#fff"; c.stroke();
+  const e = R * 1.45 / 24; c.translate(p.x - 12 * e, p.y - 12 * e); c.scale(e, e);
+  c.strokeStyle = "#fff"; c.lineWidth = 2.300; c.lineCap = "round"; c.lineJoin = "round"; c.stroke(CAMINHO[o.icone]);
+  c.restore();
+  if (o.qtd > 1) seloNumero(c, p.x + R * .78, p.y - R * .78, R, o.qtd);
+}});
+const CAUSA = [["I","Aparelho circulatório (I)","#c62828"],["J","Aparelho respiratório (J)","#0e7c86"],
+ ["C","Neoplasias malignas (C)","#6d3fc0"],["","Outras causas","#3f4752"]];
+const causaDe = c => { const i = CAUSA.findIndex(x => x[0] && (c || "").startsWith(x[0])); return i < 0 ? 3 : i; };
+const emObitos = () => document.querySelector("[name=visao]:checked").value === "obitos";
+const $ = id => document.getElementById(id);
+const nf = new Intl.NumberFormat("pt-BR");
+const _semAcento = new Map();
+const semAcento = t => { let v = _semAcento.get(t); if (v === undefined) { v = t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase(); _semAcento.set(t, v); } return v; };
+const el = (tag, txt) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; return e; };
+
+$("atual").textContent = "Dados fictícios | gerados em " + INFO.gerado;
+$("atual-aside").textContent = $("atual").textContent;
+GRUPO.forEach((nome, i) => {
+  const l = el("label"); l.className = "op";
+  const c = el("input"); c.type = "checkbox"; c.checked = true; c.dataset.grupo = 1 << i; c.onchange = () => { sincTodos(); desenhar(); };
+  l.append(c, svgIcone(i), el("span", nome), el("b", nf.format(P.filter(p => p[1] !== 3 && p[2] & (1 << i)).length))); $("f-grupo").append(l);
+});
+// "Marcar todos": marca ou desmarca todos os grupos de uma vez; fica "parcial" quando só alguns estão marcados
+const caixasGrupo = () => [...document.querySelectorAll("[data-grupo]")];
+function sincTodos() {
+  const c = caixasGrupo(), n = c.filter(x => x.checked).length;
+  $("f-todos").checked = n === c.length; $("f-todos").indeterminate = n > 0 && n < c.length;
+}
+$("f-todos").onchange = () => { caixasGrupo().forEach(x => x.checked = $("f-todos").checked); sincTodos(); desenhar(); };
+PRECISAO.forEach((nome, i) => {
+  const l = el("label"); l.className = "op";
+  const c = el("input"); c.type = "checkbox"; c.checked = i < 3; c.dataset.prec = i; c.onchange = () => desenhar();
+  l.append(c, el("span", nome)); $("f-prec").append(l);
+});
+const legendaExtra = () => {
+  const linha = (marca, texto) => { const l = el("div"); l.style.cssText = "display:flex;gap:8px;align-items:center;margin-top:3px"; l.append(marca, el("span", texto)); return l; };
+  const anel = el("span"); anel.className = "bola anel"; anel.setAttribute("aria-hidden", "true");
+  $("legenda").append(linha(anel, "Anel azul: em área de inundação"));
+  const sel = el("span"); sel.className = "bola selec"; sel.setAttribute("aria-hidden", "true");
+  $("legenda").append(linha(sel, "Anel areia: ponto selecionado"));
+  const num = el("span", "2"); num.className = "bola num"; num.setAttribute("aria-hidden", "true");
+  $("legenda").append(linha(num, "Número: pessoas no mesmo endereço (toque ou clique para abrir)"));
+};
+const legenda = itens => $("legenda").replaceChildren(...itens.map(([nome, cor]) => {
+  const l = el("div"); l.style.cssText = "display:flex;gap:8px;align-items:center";
+  const b = el("span"); b.className = "bola"; b.style.background = cor; b.setAttribute("aria-hidden", "true");
+  l.append(b, el("span", nome)); return l;
+}));
+function opcoes(sel, todos, itens) {
+  const atual = sel.value; sel.replaceChildren(new Option(todos, ""));
+  itens.forEach(([v, t]) => sel.add(new Option(t, v)));
+  sel.value = itens.some(i => String(i[0]) === atual) ? atual : "";
+}
+const props = AREAS.features.map(f => f.properties);
+const unicos = v => [...new Set(v)].sort((a, b) => a.localeCompare(b, "pt-BR"));
+opcoes($("f-dist"), "Todos", unicos(props.map(p => p.distrito)).map(v => [v, v]));
+const listaAreas = () => opcoes($("f-area"), "Todas",
+  unicos(props.filter(p => !$("f-dist").value || p.distrito === $("f-dist").value).map(p => p.area)).map(v => [v, v]));
+listaAreas();
+[...new Set(P.filter(p => p[1] === 3).map(p => p[13]))].sort((a, b) => b - a).forEach(a => $("f-ano").add(new Option(a, a)));
+$("f-ano").add(new Option("Todos os anos", ""));
+$("f-causa").add(new Option("Todas", ""));
+CAUSA.forEach((c, i) => $("f-causa").add(new Option(c[1], i)));
+
+const mapa = L.map("mapa", {preferCanvas: true, zoomSnap: .25});
+// Demonstração: sem mapa de fundo e sem nenhum pedido à internet. Vias, áreas e mancha de inundação são fictícias.
+const semFundo = L.layerGroup();
+let comFundo = false;
+mapa.createPane("vias").style.zIndex = 350;
+mapa.getPane("vias").style.pointerEvents = "none";
+const vias = L.geoJSON(VIAS, {pane: "vias", interactive: false, renderer: L.svg({pane: "vias"}),
+  style: {color: "#8a7a55", weight: 1.6, opacity: 1}});
+vias.addTo(mapa);
+mapa.createPane("mancha").style.zIndex = 390;   // acima do fundo, abaixo dos ícones
+mapa.getPane("mancha").style.pointerEvents = "none";
+const inundacao = L.geoJSON(MANCHA, {pane: "mancha", interactive: false, renderer: L.svg({pane: "mancha"}),
+  style: {color: "#00607f", weight: 1, fillColor: "#00a8e8", fillOpacity: .45},
+  attribution: "Inundação fictícia"}).addTo(mapa);L.control.layers(null, {"Inundação (fictícia)": inundacao, "Vias principais (fictícias)": vias}, {collapsed: innerWidth < 760}).addTo(mapa);
+// Filtros: quadro à direita, logo abaixo do quadro de camadas. Legenda de cores: canto inferior esquerdo (não cobre os filtros).
+const caixa = (pos, id) => { const c = L.control({position: pos}); c.onAdd = () => {
+  const d = $(id); L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d); return d; }; return c.addTo(mapa); };
+caixa("topright", "painel-filtros");
+caixa("bottomleft", "painel-legenda");
+L.control.scale({imperial: false}).addTo(mapa);
+mapa.attributionControl.addAttribution("Dados fictícios gerados para demonstração");
+const estilo = {color: "#7f93b5", weight: 1, fillColor: "#fff", fillOpacity: .75};
+const camadas = {};
+const base = L.geoJSON(AREAS, {style: estilo, onEachFeature: (f, c) => {
+  camadas[f.properties.area] = c;
+  const t = el("span", f.properties.area); t.className = "area-nome";
+  c.bindTooltip(t, {sticky: true});
+  c.on("click", () => escolherArea(f.properties.area));
+}}).addTo(mapa);
+mapa.fitBounds(base.getBounds());
+const marcas = L.layerGroup().addTo(mapa);
+const selo = L.layerGroup().addTo(mapa);   // anel areia no ponto selecionado (por cima de tudo)
+const laco = L.layerGroup().addTo(mapa);   // moradores de um mesmo endereço, abertos em círculo
+const tela = L.canvas({padding: .5});
+
+// Clicar numa área escolhe o filtro; clicar de novo na mesma área tira o filtro (volta a todas).
+function escolherArea(a) {
+  $("f-dist").value = ""; listaAreas();
+  $("f-area").value = $("f-area").value === a ? "" : a;
+  desenhar(true);
+  if (innerWidth < 760) irParaMapa();   // no celular, depois de escolher a área volta para o mapa
+}
+let vizinhos = new Map(), tamanho = 0;
+const raioDoZoom = z => z < 12.5 ? 7 : z < 14 ? 9 : z < 15.5 ? 12 : 15;
+let totalAtual = 0;
+let grupos = new Map(), criar = null, indice = [], porChave = new Map();
+let animLaco = 0, lacoAberto = null;
+// fechar(true): os moradores encolhem de volta ao pino e somem. Sem argumento (filtro, zoom, novo laço): fecha na hora.
+const fechar = animado => {
+  cancelAnimationFrame(animLaco); selecionar(null);
+  const a = lacoAberto; lacoAberto = null;
+  if (animado !== true || !a || reduzido.matches || !laco.getLayers().length) { laco.clearLayers(); return; }
+  const t0 = performance.now(), DUR = 260;
+  const quadro = agora => {
+    const t = Math.min(1, (agora - t0) / DUR);
+    for (let i = 0; i < a.n; i++) a.pose(i, 1 - t * t, 1 - t * t);
+    if (t < 1) animLaco = requestAnimationFrame(quadro); else laco.clearLayers();
+  };
+  animLaco = requestAnimationFrame(quadro);
+};
+function selecionar(m) {
+  selo.clearLayers(); if (!m) return;
+  if (PINO) {
+    new Marcador(m.getLatLng(), {...m.options, interactive: false, sel: true}).addTo(selo).bringToFront();   // ícone de novo, por cima, com contorno
+    return;
+  }
+  const ll = m.getLatLng(), R = m.options.radius + (m.options.inund ? 9 : 5.500);   // fora do anel de inundação, se houver
+  [{color: "#1d1710", weight: 6.500}, {color: "#e8c39a", weight: 3.500}].forEach(e =>
+    L.circleMarker(ll, {renderer: tela, interactive: false, radius: R, fill: false, ...e}).addTo(selo).bringToFront());
+}
+// Os fios do laço ficam numa camada abaixo dos ícones: nunca passam por cima de um pino ou pentágono.
+mapa.createPane("fios").style.zIndex = 395;
+mapa.getPane("fios").style.pointerEvents = "none";
+const telaFios = L.canvas({pane: "fios", padding: .5});
+const reduzido = matchMedia("(prefers-reduced-motion: reduce)");
+const saiDoCentro = t => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };   // passa um pouco do ponto e volta
+// Abre os moradores do endereço em círculo (ou espiral, se forem muitos) ao redor do pino, sem encostar nele nem um no outro.
+// Eles saem do centro do pino, crescendo do zero (efeito de expandir), ligados por fios.
+function abrirLaco(k) {
+  fechar();
+  const gente = grupos.get(k), R = tamanho, ponta = mapa.latLngToLayerPoint([gente[0][7], gente[0][8]]);
+  const hub = PINO ? L.point(ponta.x, ponta.y - ALT * R) : ponta;   // centro da cabeça do pino
+  const centro = mapa.layerPointToLatLng(hub);
+  const n = gente.length, membro = 1.12 * R + 3.500 + 1.500, passo = 2 * membro + 8;   // meio ícone + anel de inundação + folga
+  const rmin = (PINO ? R + 12 : R + 4) + membro + 6;   // fora da cabeça do pino e do anel de seleção
+  const pos = gente.map((_, i) => {
+    const a = n <= 14 ? -Math.PI / 2 + 2 * Math.PI * i / n : i * 2.399963;
+    const r = n <= 14 ? Math.max(rmin, passo * n / (2 * Math.PI)) : rmin + passo * .85 * Math.sqrt(i);
+    return mapa.layerPointToLatLng(L.point(hub.x + r * Math.cos(a), hub.y + r * Math.sin(a)));
+  });
+  const fio = (cor, w, op) => pos.map(() => L.polyline([centro, centro], {renderer: telaFios, interactive: false, color: cor, weight: w, opacity: op, lineCap: "round"}).addTo(laco));
+  const halos = fio("#ffffff", 5.500, .92), miolos = fio("#1d1710", 2.200, .9);   // contorno branco + fio escuro: lê-se em qualquer fundo
+  const membros = gente.map((p, i) => { const m = criar(p, centro, {forma: "penta", escala: 0}); m.bindPopup(() => popup(p), popupOpcoes(true)).addTo(laco); return m; });
+  const pose = (i, e, esc) => { const la = centro.lat + (pos[i].lat - centro.lat) * e, lo = centro.lng + (pos[i].lng - centro.lng) * e;
+    membros[i].options.escala = esc; membros[i].setLatLng([la, lo]); const ll = [centro, L.latLng(la, lo)]; halos[i].setLatLngs(ll); miolos[i].setLatLngs(ll); };
+  lacoAberto = {n: gente.length, pose};
+  if (reduzido.matches) { gente.forEach((_, i) => pose(i, 1, 1)); return; }
+  const t0 = performance.now(), DUR = 520, ATRASO = 30;
+  const quadro = agora => {
+    let fim = true;
+    gente.forEach((_, i) => { const t = Math.min(1, Math.max(0, (agora - t0 - i * ATRASO) / DUR)); if (t < 1) fim = false;
+      pose(i, 1 - Math.pow(1 - t, 3), Math.max(0, saiDoCentro(t))); });
+    if (!fim) animLaco = requestAnimationFrame(quadro);
+  };
+  animLaco = requestAnimationFrame(quadro);
+}
+const popupOpcoes = penta => ({className: "pp-leaf", minWidth: Math.min(300, mapa.getSize().x - 48), maxWidth: Math.min(340, mapa.getSize().x - 40),
+  maxHeight: Math.min(460, mapa.getSize().y - 90), autoPanPadding: L.point(20, 20),
+  offset: L.point(0, PINO ? -Math.round(penta ? tamanho * 1.12 + 6 : ALT * tamanho + tamanho + 6) : 0)});
+// Os quadros de camadas/filtros ficam por cima do mapa: se cobrirem o popup, o mapa se desloca para descobri-lo.
+function afastarDosQuadros(pop) {
+  const el = pop.getElement(); if (!el) return;
+  const r = el.getBoundingClientRect(), m = mapa.getContainer().getBoundingClientRect();
+  const cobre = [...document.querySelectorAll(".leaflet-control-layers,#painel-filtros")].map(q => q.getBoundingClientRect())
+    .filter(q => q.width && r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top);
+  if (!cobre.length) return;
+  const esq = r.right - Math.min(...cobre.map(q => q.left)) + 14, baixo = Math.max(...cobre.map(q => q.bottom)) - r.top + 14;
+  if (r.left - esq >= m.left + 50) mapa.panBy([esq, 0]); else mapa.panBy([0, -baixo]);
+}
+// desenhos de linha do popup, quadro 24x24
+const ICONE_UI = {onda: "M3 9c3 0 3-2 6-2s3 2 6 2 3-2 6-2 M3 15c3 0 3-2 6-2s3 2 6 2 3-2 6-2",
+  pino: "M12 21s-6.500-6-6.500-11a6.500 6.500 0 0 1 13 0c0 5-6.500 11-6.500 11z M12 7.500a2.500 2.500 0 1 0 .01 0",
+  prancheta: "M8 4h8v3H8z M6 5.500H5v15h14v-15h-1 M9 12h6 M9 16h4",
+  alerta: "M12 4 3 20h18L12 4z M12 10v5 M12 17.500v.01", copiar: "M9 9h10v11H9z M5 15V4h10",
+  gente: "M9 8a3 3 0 1 0 .01 0 M3.500 20c0-3.300 2.500-5.500 5.500-5.500s5.500 2.200 5.500 5.500 M16.500 9.500a2.500 2.500 0 1 0 .01 0 M17 14.500c2.300.4 3.500 2.300 3.500 5"};
+const ic = d => { const ns = "http://www.w3.org/2000/svg", s = document.createElementNS(ns, "svg"), c = document.createElementNS(ns, "path");
+  s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("class", "pp-i"); s.setAttribute("aria-hidden", "true"); c.setAttribute("d", d); s.append(c); return s; };
+const nodo = (tag, cls, txt, ...filhos) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; e.append(...filhos); return e; };
+function copiarTexto(t) {
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t);
+  const a = nodo("textarea"); a.value = t; a.style.cssText = "position:fixed;opacity:0"; document.body.append(a); a.select();
+  try { document.execCommand("copy"); } finally { a.remove(); } return Promise.resolve();
+}
+function popup(p) {
+  const morto = p[1] === 3, d = nodo("div", "pp");
+  const k = p[7] + "," + p[8], mesmo = (grupos.get(k) || []).length;
+  // topo: nome, idade e código copiável
+  const cod = nodo("button", "pp-copiar", p[0] + " "); cod.type = "button"; cod.title = "Copiar o código"; cod.setAttribute("aria-label", "Copiar o código " + p[0]);
+  cod.append(ic(ICONE_UI.copiar));
+  cod.onclick = () => copiarTexto(String(p[0])).then(() => { cod.firstChild.textContent = "Copiado "; setTimeout(() => cod.firstChild.textContent = p[0] + " ", 1500); });
+  d.append(nodo("h3", "pp-nome", p[19] || "Sem nome no cadastro"),
+    nodo("div", "pp-meta", null, nodo("span", null, p[3] == null ? "sem data de nascimento" : p[3] + (morto ? " anos ao óbito" : " anos")),
+      nodo("span", null, "Código ", cod)));
+  // selos: óbito, grupos, inundação
+  const selos = nodo("div", "pp-selos");
+  const selo = (cls, d_, txt) => selos.append(nodo("span", "pp-selo" + (cls ? " " + cls : ""), null, ic(d_), nodo("span", null, txt)));
+  if (morto) selo("neutro", ICONE[7], "Óbito em " + p[14]);
+  else GRUPO.forEach((nome, i) => { if (p[2] & (1 << i)) selo("", ICONE[i], nome); });
+  if (p[18]) selo("agua", ICONE_UI.onda, "Área de inundação");
+  d.append(selos);
+  if (p[11] && !morto) d.append(nodo("p", "pp-aviso", null, ic(ICONE_UI.alerta), nodo("span", null, null, nodo("strong", null, "Atenção: "), document.createTextNode("possível óbito, a conferir."))));
+  // onde mora
+  const bloco = (titulo, ...filhos) => nodo("div", "pp-bloco", null, nodo("h4", null, null, ic(titulo[0]), document.createTextNode(titulo[1])), ...filhos);
+  d.append(bloco([ICONE_UI.pino, morto ? "Endereço atual do cadastro" : "Onde mora"],
+    nodo("div", "pp-forte", p[20] || "sem endereço no cadastro"),
+    nodo("div", "pp-sub", "Área: " + (p[6] || "sem informação") + " · " + (p[5] || "sem informação")),
+    nodo("div", "pp-sub", "Posição no mapa: " + PRECISAO[p[17]]),
+    ...(morto ? [nodo("div", "pp-sub", "Não é o local do óbito.")] : [])));
+  const par = (rotulo, valor, largo) => { const x = nodo("div", null, null, nodo("dt", null, rotulo), nodo("dd", null, valor)); if (largo) x.style.gridColumn = "1/-1"; return x; };
+  if (morto) d.append(bloco([ICONE_UI.prancheta, "Óbito"], nodo("dl", "pp-grade", null,
+    par("Data", p[14]), par("Teve marca de acamado", p[16] ? "sim" : "não"), par("Causa básica (CID)", p[15] || "sem informação", true))));
+  d.append(bloco([ICONE_UI.prancheta, "Atendimento domiciliar"], nodo("dl", "pp-grade", null,
+    par("Último atendimento", p[4] || "sem registro"), ...(p[12] ? [par("CID de mobilidade", p[12])] : []))));
+  if (mesmo > 1) d.append(nodo("div", "pp-rodape", null, ic(ICONE_UI.gente), document.createTextNode("Um dos " + nf.format(mesmo) + " moradores deste endereço")));
+  return d;
+}
+function desenhar(zoom) {
+  const obitos = emObitos();
+  const marcados = [...document.querySelectorAll("[data-grupo]:checked")].reduce((s, c) => s | +c.dataset.grupo, 0);
+  const classe = $("f-acamado").value, ano = $("f-ano").value, causa = $("f-causa").value, marca = $("f-marca").checked;
+  const dist = $("f-dist").value, area = $("f-area").value;
+  const precisoes = new Set([...document.querySelectorAll("[data-prec]:checked")].map(c => +c.dataset.prec));
+  const filtrado = obitos
+    ? P.filter(p => p[1] === 3 && (!ano || String(p[13]) === ano) && (causa === "" || causaDe(p[15]) === +causa) && (!marca || p[16]))
+    : P.filter(p => p[1] !== 3 && p[2] & marcados && (!classe || classe.includes(String(p[1]))));
+  const comPrecisao = filtrado.filter(p => p[7] == null || precisoes.has(p[17]));
+  const soInund = $("f-inund").checked;
+  // quem não tem posição não pode ser classificado e fica de fora deste filtro
+  const passa = soInund ? comPrecisao.filter(p => p[18]) : comPrecisao;
+  if (soInund && !mapa.hasLayer(inundacao)) inundacao.addTo(mapa);
+  $("so-vivos").hidden = obitos; $("so-obitos").hidden = !obitos;
+  legenda(obitos ? CAUSA.map(c => [c[1], c[2]]) : Object.values(NIVEL)); legendaExtra();
+  const doDistrito = new Set(props.filter(p => !dist || p.distrito === dist).map(p => p.area));
+  const noMapa = passa.filter(p => p[7] != null && doDistrito.has(p[6]) && (!area || p[6] === area));
+  // quantos dos que passam nos demais filtros (inclusive distrito e área) estão na mancha
+  $("n-inund").textContent = nf.format(comPrecisao.filter(p => p[18] && p[7] != null && doDistrito.has(p[6]) && (!area || p[6] === area)).length);
+  marcas.clearLayers(); fechar();
+  vizinhos = new Map(); noMapa.forEach(p => { const k = p[7] + "," + p[8]; vizinhos.set(k, (vizinhos.get(k) || 0) + 1); });
+  tamanho = raioDoZoom(mapa.getZoom());
+  // os mais graves (vermelho) são desenhados por último, para ficarem por cima
+  const chave = p => p[7] + "," + p[8];
+  const iconeDe = p => obitos ? 7 : PRIORIDADE.find(i => p[2] & marcados & (1 << i));
+  const grave = p => { if (obitos) return 0; const i = iconeDe(p); return i >= 1 && i <= 3 ? 2 : i === 4 || (i === 0 && p[1] === 0) ? 1 : 0; };
+  const ordenado = [...noMapa].sort((a, b) => grave(a) - grave(b) || (PINO ? b[7] - a[7] : 0));
+  const ultimo = new Map(); ordenado.forEach((p, i) => ultimo.set(chave(p), i));
+  grupos = new Map(); noMapa.forEach(p => { const k = chave(p); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(p); });
+  criar = (p, ll, extra) => {
+    const ic = iconeDe(p);
+    const f = obitos ? CAUSA[causaDe(p[15])][2]
+      : (ic === 1 || ic === 2 ? NIVEL.oxigenio : ic === 3 ? NIVEL.dialise : ic === 4 ? NIVEL.traqueo : ic === 0 ? (p[1] === 0 ? NIVEL.persistente : NIVEL.recente)
+        : ic === 6 ? NIVEL.cid : NIVEL.domiciliado)[1], tipo = "pino", fill = f;
+    return new Marcador(ll, {renderer: tela, radius: tamanho, weight: 2, bubblingMouseEvents: false, icone: ic, tipo, inund: !!p[18],
+      fillColor: fill, glifo: glifoDe(fill), ...extra});
+  };
+  porChave = new Map();
+  indice = [...grupos].map(([k, g]) => ({k, n: g.length, p: g[0], t: semAcento(g[0][20] || "")})).filter(x => x.t);
+  ordenado.forEach((p, i) => {
+    const k = chave(p), n = grupos.get(k).length;
+    const m = criar(p, [p[7], p[8]], i === ultimo.get(k) && n > 1 ? {qtd: n} : {});
+    if (n > 1) m.on("click", () => { abrirLaco(k); selecionar(m); }); else m.bindPopup(() => popup(p), popupOpcoes());
+    m.addTo(marcas); porChave.set(k, m);
+  });
+  Object.entries(camadas).forEach(([nome, c]) => c.setStyle(
+    nome === area ? {color: "#0b1f3a", weight: 3, fillColor: "#1f6feb", fillOpacity: comFundo ? .08 : .15}
+    : {color: comFundo ? "#12356e" : "#7f93b5", weight: comFundo ? 1.3 : 1, fillColor: "#fff",
+       fillOpacity: comFundo ? 0 : doDistrito.has(nome) ? .3 : .1}));
+  $("total").textContent = nf.format(noMapa.length); totalAtual = noMapa.length; atualizarChip();
+  { const fa = $("filtro-ativo"), tinha = !fa.hidden; fa.hidden = !area; fa.firstElementChild.textContent = "Área: " + area; if (tinha === !!area) {} else if (typeof ajustarMapa === "function" && innerWidth < 760) setTimeout(() => { ajustarMapa(); enquadrar(); }, 0); }
+  $("subtotal").textContent = noMapa.length ? (obitos ? "óbitos no mapa com os filtros atuais" : "pessoas vivas no mapa com os filtros atuais")
+    : "Nenhuma pessoa com esses filtros. Marque outro grupo ou limpe os filtros.";
+  const motivos = {}; passa.filter(p => p[10]).forEach(p => motivos[p[10]] = (motivos[p[10]] || 0) + 1);
+  $("fora").textContent = Object.entries(motivos).map(([k, v]) => k + ": " + nf.format(v)).join("; ") || "Ninguém.";
+  const cont = {}; noMapa.forEach(p => cont[p[6]] = (cont[p[6]] || 0) + 1);
+  $("ranking").replaceChildren(...Object.entries(cont).sort((a, b) => b[1] - a[1]).map(([a, n]) => {
+    const tr = el("tr"), td = el("td"), b = el("button", a), marcada = a === area; b.onclick = () => escolherArea(a);
+    b.setAttribute("aria-pressed", String(marcada)); if (marcada) { b.title = "Clique de novo para voltar a todas as áreas"; tr.className = "marcada"; }
+    td.append(b); tr.append(td, el("td", nf.format(n))); return tr;
+  }));
+  if (zoom === true) {
+    const alvo = area ? [camadas[area]] : [...doDistrito].map(a => camadas[a]).filter(Boolean);
+    mapa.fitBounds(L.featureGroup(alvo).getBounds(), {animate: false});
+  }
+}
+["f-acamado", "f-ano", "f-causa", "f-marca", "f-inund"].forEach(i => $(i).onchange = () => desenhar());
+mapa.on("click", () => fechar(true));
+mapa.on("zoomstart", () => fechar());
+mapa.on("popupopen", e => { selecionar(e.popup._source); setTimeout(() => afastarDosQuadros(e.popup), 400); });
+mapa.on("popupclose", () => selecionar(null));
+document.addEventListener("keydown", e => { if (e.key === "Escape") fechar(true); });
+mapa.on("zoomend", () => { if (raioDoZoom(mapa.getZoom()) !== tamanho) desenhar(); });
+document.querySelectorAll("[name=visao]").forEach(r => r.onchange = () => desenhar());
+$("f-dist").onchange = () => { listaAreas(); desenhar(true); };
+$("f-area").onchange = () => desenhar(true);
+mapa.on("baselayerchange", e => { comFundo = e.layer !== semFundo; desenhar(); });
+// Quadro de filtros recolhível (começa recolhido em tela estreita, para não cobrir o mapa).
+const corpo = $("filtros-corpo");
+function recolher(sim) { corpo.classList.toggle("fechado", sim); corpo.inert = sim; $("painel-filtros").classList.toggle("recolhido", sim);
+  $("recolher").setAttribute("aria-expanded", String(!sim)); $("recolher").textContent = sim ? "Mostrar filtros" : "Recolher"; }
+$("recolher").onclick = () => recolher(!corpo.classList.contains("fechado"));
+if (innerWidth < 760) recolher(true);
+// ---- celular: mapa em tela cheia, lista de áreas embaixo, legenda e aviso recolhíveis ----
+const principal = document.querySelector("main");
+const rolar = topo => principal.scrollTo({top: topo, behavior: reduzido.matches ? "auto" : "smooth"});
+function irParaMapa() { rolar(0); }
+function irParaLista() { rolar($("lista-areas").offsetTop - principal.offsetTop - 8); }
+function atualizarChip() { $("chip").textContent = principal.scrollTop < 60 ? nf.format(totalAtual) + (totalAtual === 1 ? " pessoa · ver áreas" : " pessoas · ver áreas") : "Voltar ao mapa"; }
+principal.addEventListener("scroll", atualizarChip, {passive: true});
+$("chip").onclick = () => principal.scrollTop < 60 ? irParaLista() : irParaMapa();
+$("voltar").onclick = irParaMapa;
+$("filtro-ativo").lastElementChild.onclick = () => { $("f-area").value = ""; desenhar(true); };
+// enquadra de novo o filtro de área/distrito depois que a barra de filtro ativo mudou a altura do mapa
+function enquadrar() {
+  const area = $("f-area").value, dist = $("f-dist").value;
+  const nomes = area ? [area] : props.filter(p => !dist || p.distrito === dist).map(p => p.area);
+  const alvo = nomes.map(a => camadas[a]).filter(Boolean);
+  if (alvo.length) mapa.fitBounds(L.featureGroup(alvo).getBounds(), {animate: false});
+}
+function ajustarMapa() { $("mapa").style.height = innerWidth < 760 ? Math.max(340, principal.clientHeight - 4) + "px" : ""; mapa.invalidateSize(); }
+addEventListener("resize", ajustarMapa); addEventListener("orientationchange", ajustarMapa);
+const painelLeg = $("painel-legenda");
+function legendaAberta(sim) { painelLeg.classList.toggle("fechada", !sim); $("legenda-botao").setAttribute("aria-expanded", String(sim)); }
+$("legenda-botao").onclick = () => legendaAberta(painelLeg.classList.contains("fechada"));
+if (innerWidth < 760) legendaAberta(false);
+const aviso = document.querySelector(".aviso"), maisAviso = aviso.querySelector(".mais");
+maisAviso.onclick = () => { const a = aviso.classList.toggle("aberto"); maisAviso.setAttribute("aria-expanded", String(a)); maisAviso.textContent = a ? "Ler menos" : "Ler mais"; };
+ajustarMapa(); mapa.fitBounds(base.getBounds());
+// Balões informativos ("i"): abrem com clique, fecham com outro clique, Esc ou clicando fora
+const fecharInfos = () => document.querySelectorAll(".info-balao").forEach(x => { x.hidden = true; x.previousElementSibling.setAttribute("aria-expanded", "false"); });
+document.querySelectorAll(".info").forEach(b => b.addEventListener("click", e => {
+  e.stopPropagation(); const abrir = b.nextElementSibling.hidden; fecharInfos();
+  if (abrir) { b.nextElementSibling.hidden = false; b.setAttribute("aria-expanded", "true"); } }));
+document.addEventListener("click", e => { if (!e.target.closest(".info-caixa")) fecharInfos(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") fecharInfos(); });
+// Busca de endereço: procura só entre as pessoas que estão no mapa agora (com os filtros atuais). Nada é enviado para fora.
+ICONE_UI.lupa = "M4 11a7 7 0 1 0 14 0a7 7 0 1 0-14 0 M20 20l-4.500-4.500";
+function criarBusca() {
+  const caixa = nodo("div", "busca"), campo = nodo("input"), painel = nodo("div", "busca-painel"), aviso = nodo("div", "busca-aviso"), lista = nodo("ul", "busca-lista");
+  campo.type = "text"; campo.placeholder = "Buscar endereço…"; campo.autocomplete = "off"; campo.spellcheck = false;
+  campo.setAttribute("role", "combobox"); campo.setAttribute("aria-label", "Buscar endereço entre as pessoas no mapa");
+  campo.setAttribute("aria-expanded", "false"); campo.setAttribute("aria-controls", "busca-lista"); campo.setAttribute("aria-autocomplete", "list");
+  lista.id = "busca-lista"; lista.setAttribute("role", "listbox"); aviso.setAttribute("role", "status"); painel.hidden = true;
+  painel.append(aviso, lista); caixa.append(ic(ICONE_UI.lupa), campo, painel);
+  let achados = [], ativo = -1;
+  const abrirPainel = sim => { painel.hidden = !sim; campo.setAttribute("aria-expanded", String(sim)); };
+  const marcar = i => { ativo = i; [...lista.children].forEach((li, j) => { li.classList.toggle("ativo", j === i); li.setAttribute("aria-selected", String(j === i)); });
+    if (i >= 0) { lista.children[i].scrollIntoView({block: "nearest"}); campo.setAttribute("aria-activedescendant", "busca-" + i); } else campo.removeAttribute("aria-activedescendant"); };
+  function ir(x) {
+    abrirPainel(false); fechar(); campo.blur();
+    mapa.setView([x.p[7], x.p[8]], Math.max(mapa.getZoom(), 18), {animate: !reduzido.matches});
+    let feito = false;
+    // o zoom pode redesenhar os pontos: o ponto é procurado só depois que o mapa assenta
+    const abrir = () => { if (feito) return; feito = true; const m = porChave.get(x.k); if (m) m.fire("click"); };
+    if (reduzido.matches) abrir(); else { mapa.once("moveend", abrir); setTimeout(abrir, 700); }
+  }
+  function buscar() {
+    const termos = semAcento(campo.value).split(/\s+/).filter(Boolean);
+    lista.replaceChildren(); achados = []; ativo = -1; campo.removeAttribute("aria-activedescendant");
+    if (!termos.length) { abrirPainel(false); return; }
+    const acha = ts => indice.filter(x => ts.every(t => x.t.includes(t)));
+    // os endereços do cadastro quase nunca trazem "Rua", "Av." etc.: se nada casar, o tipo de logradouro é ignorado
+    const TIPOS = new Set(["r", "rua", "av", "avenida", "tv", "travessa", "al", "alameda", "pca", "praca", "rod", "rodovia", "estr", "estrada"]);
+    let todos = acha(termos); if (!todos.length) { const resto = termos.filter(t => !TIPOS.has(t)); if (resto.length && resto.length < termos.length) todos = acha(resto); }
+    todos = todos
+      .sort((a, b) => (b.t.startsWith(termos[0]) - a.t.startsWith(termos[0])) || a.t.localeCompare(b.t, "pt-BR"));
+    achados = todos.slice(0, 8);
+    aviso.textContent = todos.length ? (todos.length > 8 ? "Mostrando 8 de " + nf.format(todos.length) + " endereços. Digite mais para filtrar."
+      : nf.format(todos.length) + (todos.length === 1 ? " endereço encontrado" : " endereços encontrados"))
+      : "Nenhum endereço encontrado entre as pessoas no mapa com os filtros atuais.";
+    achados.forEach((x, i) => { const li = nodo("li", null, null, nodo("strong", null, x.p[20]), nodo("span", null, (x.p[6] || "sem área") + " · " + nf.format(x.n) + (x.n === 1 ? " pessoa" : " pessoas")));
+      li.id = "busca-" + i; li.setAttribute("role", "option"); li.setAttribute("aria-selected", "false");
+      li.onmousedown = e => { e.preventDefault(); ir(x); }; lista.append(li); });
+    abrirPainel(true);
+  }
+  campo.addEventListener("input", buscar);
+  campo.addEventListener("focus", () => { if (campo.value.trim()) buscar(); });
+  campo.addEventListener("keydown", e => {
+    e.stopPropagation();   // o mapa não deve andar com as setas enquanto se digita
+    if (e.key === "ArrowDown" && achados.length) { e.preventDefault(); marcar((ativo + 1) % achados.length); }
+    else if (e.key === "ArrowUp" && achados.length) { e.preventDefault(); marcar((ativo - 1 + achados.length) % achados.length); }
+    else if (e.key === "Enter" && achados.length) { e.preventDefault(); ir(achados[Math.max(ativo, 0)]); }
+    else if (e.key === "Escape") { if (!painel.hidden) abrirPainel(false); else campo.value = ""; }
+  });
+  document.addEventListener("click", e => { if (!caixa.contains(e.target)) abrirPainel(false); });
+  L.DomEvent.disableClickPropagation(caixa); L.DomEvent.disableScrollPropagation(caixa);
+  const c = L.control({position: "topleft"}); c.onAdd = () => caixa; return c;
+}
+// a busca fica no canto superior esquerdo, acima do zoom
+mapa.zoomControl.remove(); criarBusca().addTo(mapa); mapa.zoomControl.addTo(mapa);
+desenhar();
+</script>
+</body>
+</html>

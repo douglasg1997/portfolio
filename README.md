@@ -1,0 +1,7 @@
+# Portfólio
+
+Projetos de visualização de dados e mapas interativos. Todos os exemplos publicados aqui usam **dados fictícios**.
+
+| Projeto | O que é | Tecnologias |
+|---|---|---|
+| [Mapa de Vulneráveis em Alagamento](mapa-vulneraveis-alagamento/) | Mapa interativo que mostra pessoas em risco em eventos de alagamento, com filtros, busca, agrupamento de moradores e versão para celular. | HTML, CSS, JavaScript, Leaflet, R |

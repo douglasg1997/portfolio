@@ -1,0 +1,7 @@
+.claude/
+.Rhistory
+.RData
+.Rproj.user/
+*.Rproj
+Thumbs.db
+.DS_Store
